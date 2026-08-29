@@ -21,16 +21,16 @@ npm run dev
 
 ## Buyruqlar
 
-| Buyruq | Vazifasi |
-| --- | --- |
-| `npm run dev` | Botni watch rejimida ishga tushirish |
-| `npm run build` | `dist/` ga kompilyatsiya |
-| `npm test` | Testlar (vitest) |
-| `npm run lint` | ESLint |
-| `npm run format` | Prettier |
-| `npm run typecheck` | Tiplarni tekshirish |
-| `npm run db:up` / `db:down` | Lokal Postgres konteyneri |
-| `npm run db:migrate` | Prisma migratsiyasi |
+| Buyruq                      | Vazifasi                             |
+| --------------------------- | ------------------------------------ |
+| `npm run dev`               | Botni watch rejimida ishga tushirish |
+| `npm run build`             | `dist/` ga kompilyatsiya             |
+| `npm test`                  | Testlar (vitest)                     |
+| `npm run lint`              | ESLint                               |
+| `npm run format`            | Prettier                             |
+| `npm run typecheck`         | Tiplarni tekshirish                  |
+| `npm run db:up` / `db:down` | Lokal Postgres konteyneri            |
+| `npm run db:migrate`        | Prisma migratsiyasi                  |
 
 ## Holat
 
