@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createLookupMovieHandler } from '../src/bot/handlers/user/lookup-movie.handler.js';
+import { MovieService } from '../src/services/movie.service.js';
+import type { BotContext } from '../src/types/context.types.js';
+import { InvalidCodeError, MovieNotFoundError } from '../src/utils/errors.util.js';
+import { captureError } from './helpers/capture-error.js';
+import { InMemoryMovieRepository } from './helpers/in-memory-movie.repository.js';
+
+interface SentVideo {
+  fileId: string;
+  caption: string;
+}
+
+/** Context stub carrying just what the lookup handler touches. */
+function lookupContext(text: string): { ctx: BotContext; videos: SentVideo[] } {
+  const videos: SentVideo[] = [];
+  const ctx = {
+    update: { update_id: 1 },
+    from: { id: 42, is_bot: false, first_name: 'T' },
+    message: { text },
+    replyWithVideo: (fileId: string, other?: { caption?: string }): Promise<void> => {
+      videos.push({ fileId, caption: other?.caption ?? '' });
+      return Promise.resolve();
+    },
+  } as unknown as BotContext;
+
+  return { ctx, videos };
+}
+
+const noop = (): Promise<void> => Promise.resolve();
+
+describe('lookup handler', () => {
+  let service: MovieService;
+  let storedCode: string;
+
+  beforeEach(async () => {
+    service = new MovieService(new InMemoryMovieRepository());
+    const movie = await service.createMovie({
+      title: 'Interstellar',
+      rating: '8.6',
+      description: 'A team travels through a wormhole.',
+      fileId: 'FILE_ID_123',
+    });
+    storedCode = movie.code;
+  });
+
+  it('sends the video for a known code', async () => {
+    const { ctx, videos } = lookupContext(storedCode);
+
+    await createLookupMovieHandler(service)(ctx, noop);
+
+    expect(videos).toHaveLength(1);
+    expect(videos[0]?.fileId).toBe('FILE_ID_123');
+  });
+
+  it('sends a reference, never the file itself', async () => {
+    const { ctx, videos } = lookupContext(storedCode);
+
+    await createLookupMovieHandler(service)(ctx, noop);
+
+    // The handler passes Telegram's own file id straight back; if this ever
+    // became a URL or a buffer the bot would start paying for the bandwidth.
+    expect(videos[0]?.fileId).toBe('FILE_ID_123');
+  });
+
+  it('includes the title and rating in the caption', async () => {
+    const { ctx, videos } = lookupContext(storedCode);
+
+    await createLookupMovieHandler(service)(ctx, noop);
+
+    expect(videos[0]?.caption).toContain('Interstellar');
+    expect(videos[0]?.caption).toContain('8.6');
+  });
+
+  it('accepts a code with surrounding whitespace', async () => {
+    const { ctx, videos } = lookupContext(`  ${storedCode}  `);
+
+    await createLookupMovieHandler(service)(ctx, noop);
+
+    expect(videos).toHaveLength(1);
+  });
+
+  it('raises MovieNotFoundError for a well-formed but unknown code', async () => {
+    const unknown = storedCode === '000000' ? '000001' : '000000';
+    const { ctx, videos } = lookupContext(unknown);
+
+    const error = await captureError(() => createLookupMovieHandler(service)(ctx, noop));
+
+    expect(error).toBeInstanceOf(MovieNotFoundError);
+    expect(videos).toEqual([]);
+  });
+
+  it.each([
+    ['too short', '12345'],
+    ['too long', '1234567'],
+    ['letters', 'salom'],
+    ['empty', ''],
+    ['mixed', '12ab56'],
+  ])('raises InvalidCodeError for %s', async (_label, text) => {
+    const { ctx, videos } = lookupContext(text);
+
+    const error = await captureError(() => createLookupMovieHandler(service)(ctx, noop));
+
+    expect(error).toBeInstanceOf(InvalidCodeError);
+    expect(videos).toEqual([]);
+  });
+
+  it('never echoes the raw input back to the user', async () => {
+    const { ctx } = lookupContext('<b>*_hack_*</b>');
+
+    const error = await captureError(() => createLookupMovieHandler(service)(ctx, noop));
+
+    expect(error).toBeInstanceOf(InvalidCodeError);
+    expect((error as InvalidCodeError).userMessage).not.toContain('hack');
+    expect((error as InvalidCodeError).userMessage).not.toContain('<');
+  });
+
+  it('replies for a code that was deleted', async () => {
+    await service.deleteMovie(storedCode);
+    const { ctx } = lookupContext(storedCode);
+
+    const error = await captureError(() => createLookupMovieHandler(service)(ctx, noop));
+
+    expect(error).toBeInstanceOf(MovieNotFoundError);
+  });
+
+  it('does not call the service at all for malformed input', async () => {
+    const spy = vi.spyOn(service, 'getMovieByCode');
+    const { ctx } = lookupContext('nope');
+
+    await captureError(() => createLookupMovieHandler(service)(ctx, noop));
+
+    // Validation happens at the boundary (§8), so a bad code never reaches a
+    // query — which is what keeps brute-force cheap for us and costly for them.
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
