@@ -1,7 +1,7 @@
 import { defineConfig } from 'prisma/config';
 
 // Prisma 7 no longer auto-loads .env. Node 20+ can do it natively — no dotenv
-// dependency. In CI, in a Docker build and on Railway the vars are already in
+// dependency. In CI, in a Docker build and on the server the vars are already in
 // the environment (or genuinely absent), so a missing file is fine.
 try {
   process.loadEnvFile('.env');

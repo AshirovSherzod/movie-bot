@@ -28,7 +28,7 @@ jobs:
       - run: npm run format:check
       - run: npm test
 
-  # Catches Dockerfile breakage before Railway does. Build only — nothing is pushed.
+  # Catches Dockerfile breakage before a deploy does. Build only — nothing is pushed.
   docker:
     runs-on: ubuntu-latest
     steps:

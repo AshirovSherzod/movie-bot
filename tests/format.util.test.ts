@@ -108,3 +108,82 @@ describe('formatMovieList', () => {
     expect(text).not.toContain('<i>');
   });
 });
+
+/**
+ * Escaping expands text — one `&` becomes five characters — so a field that
+ * passed validation as plain text can exceed Telegram's limit once escaped.
+ * The API answers 400, which reaches the user as a generic failure instead of
+ * their movie. These are the cases that actually overflowed before budgeting.
+ */
+describe('Telegram length limits', () => {
+  const CAPTION_LIMIT = 1024;
+  const MESSAGE_LIMIT = 4096;
+
+  it('keeps a caption of all ampersands within the caption limit', () => {
+    const caption = formatMovieCaption(
+      movie({ title: '&'.repeat(200), rating: '8.6', description: '&'.repeat(700) }),
+    );
+
+    expect(caption.length).toBeLessThanOrEqual(CAPTION_LIMIT);
+  });
+
+  it('keeps a caption of angle brackets within the caption limit', () => {
+    const caption = formatMovieCaption(
+      movie({ title: '<'.repeat(200), rating: '>'.repeat(20), description: '<'.repeat(700) }),
+    );
+
+    expect(caption.length).toBeLessThanOrEqual(CAPTION_LIMIT);
+  });
+
+  it('never truncates through an HTML entity', () => {
+    const caption = formatMovieCaption(movie({ description: '&'.repeat(700) }));
+
+    // A cut inside &amp; would leave a bare & and be rejected as broken markup.
+    expect(caption).not.toMatch(/&(?!amp;|lt;|gt;)/);
+  });
+
+  it('keeps the code even when everything else is trimmed away', () => {
+    const caption = formatMovieCaption(
+      movie({ code: '424242', title: '&'.repeat(200), description: '&'.repeat(700) }),
+    );
+
+    expect(caption).toContain('424242');
+  });
+
+  it('keeps the detail message within the message limit', () => {
+    const detail = formatMovieDetail(
+      movie({ title: '&'.repeat(200), rating: '&'.repeat(20), description: '&'.repeat(700) }),
+    );
+
+    expect(detail.length).toBeLessThanOrEqual(MESSAGE_LIMIT);
+  });
+
+  it('keeps a full page of long titles within the message limit', () => {
+    const movies = Array.from({ length: 10 }, () => movie({ title: '&'.repeat(200) }));
+
+    const text = formatMovieList({ movies, total: 10, page: 1, pageSize: 10, totalPages: 1 });
+
+    expect(text.length).toBeLessThanOrEqual(MESSAGE_LIMIT);
+  });
+
+  it('shares the row budget so late rows are not dropped', () => {
+    const movies = Array.from({ length: 50 }, (_, i) =>
+      movie({ code: String(100000 + i), title: '&'.repeat(200) }),
+    );
+
+    const text = formatMovieList({ movies, total: 50, page: 1, pageSize: 50, totalPages: 1 });
+
+    expect(text.length).toBeLessThanOrEqual(MESSAGE_LIMIT);
+    expect(text).toContain('100049');
+  });
+
+  it('leaves ordinary content untouched', () => {
+    const caption = formatMovieCaption(
+      movie({ title: 'Tom & Jerry', rating: '8.6', description: 'Mushuk va sichqon.' }),
+    );
+
+    expect(caption).toContain('Tom &amp; Jerry');
+    expect(caption).toContain('Mushuk va sichqon.');
+    expect(caption).not.toContain('…');
+  });
+});
