@@ -10,11 +10,11 @@ A Telegram bot that lets an admin upload movies (video + caption containing titl
 
 | Concern                | Choice                                         | Why                                                           |
 | ---------------------- | ---------------------------------------------- | ------------------------------------------------------------- |
-| Runtime                | Node.js 20 LTS                                 | Stable, long support window                                   |
+| Runtime                | Node.js 22 LTS                                 | Stable; also the minimum Prisma 7's toolchain accepts         |
 | Language               | TypeScript (strict mode)                       | Type safety, matches existing skillset                        |
 | Bot framework          | grammY                                         | Modern, typed, plugin ecosystem                               |
-| Admin multi-step flows | `@grammyjs/conversations`                      | Needed for the "send code → then send title" upload flow      |
-| Rate limiting          | `@grammyjs/ratelimiter` (or custom middleware) | Prevents code brute-forcing (see Security)                    |
+| Admin upload           | Video caption parsing (no extra dependency)    | One message carries the video and its details — no multi-step |
+| Rate limiting          | Custom middleware (no extra dependency)        | Prevents code brute-forcing (see Security)                    |
 | Database               | PostgreSQL                                     | Relational data, matches existing experience                  |
 | ORM                    | Prisma                                         | Type-safe queries, migrations, matches existing experience    |
 | Env validation         | `zod`                                          | Fail fast on missing/invalid config at boot, not at runtime   |
@@ -23,7 +23,7 @@ A Telegram bot that lets an admin upload movies (video + caption containing titl
 | Formatting             | Prettier                                       | No manual style debates                                       |
 | Testing                | `vitest`                                       | Fast, TS-native; cover services and utils, not full e2e in v1 |
 | Bot connection mode    | Long polling (not webhook)                     | No public HTTPS endpoint needed at this scale — simpler ops   |
-| Hosting                | Railway                                        | Matches prior experience, cheap for this scale                |
+| Hosting                | DigitalOcean Droplet + Docker Compose          | Full control, cheapest at this scale; image is built in CI    |
 
 Do not introduce Redis, message queues, microservices, or a webhook server in v1 — none of these are justified below 1,000 users and they only add operational surface area.
 
@@ -73,7 +73,6 @@ src/
     handlers/
       admin/        (create, list, read, update, delete handlers)
       user/          (code lookup handler)
-    conversations/   (multi-step admin upload flow)
     middlewares/      (auth, rate-limit, error, logging)
   services/
   repositories/
