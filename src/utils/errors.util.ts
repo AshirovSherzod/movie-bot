@@ -65,3 +65,20 @@ export class NotAuthorizedError extends AppError {
     super(`Telegram user ${String(telegramId)} is not an admin`);
   }
 }
+
+/**
+ * The user exceeded the allowed number of code lookups.
+ *
+ * Codes are only six digits, so this limit — not code length — is what stops
+ * someone enumerating the whole space (CLAUDE.md §7).
+ */
+export class RateLimitedError extends AppError {
+  readonly userMessage = 'Juda ko‘p urinish. Bir daqiqadan so‘ng qayta urinib ko‘ring.';
+
+  constructor(
+    readonly telegramId: number,
+    readonly retryAfterMs: number,
+  ) {
+    super(`Telegram user ${String(telegramId)} rate limited for ${String(retryAfterMs)}ms`);
+  }
+}
