@@ -55,6 +55,12 @@ jobs:
           # Provided by Actions — no personal token is stored in the repo.
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # github.repository keeps the owner's capitalisation, but Docker only
+      # accepts lowercase repository names.
+      - name: Resolve image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Build and publish
         uses: docker/build-push-action@v6
         with:
@@ -65,7 +71,7 @@ jobs:
           # `latest` is what the server pulls; the SHA tag is what a rollback
           # pins to when latest turns out to be broken.
           tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.sha }}
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
