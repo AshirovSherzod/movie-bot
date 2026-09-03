@@ -1,0 +1,71 @@
+# Production stack for the DigitalOcean droplet.
+#
+# Copy to /opt/movie-bot/docker-compose.yml on the server. The image is never
+# built here: 1 GB of RAM is not enough for `npm ci` plus a TypeScript build,
+# so CI publishes to GHCR and the droplet only pulls.
+#
+# Secrets live in /opt/movie-bot/.env (root-owned, chmod 600) and are never
+# baked into the image — see .dockerignore.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: movie-bot-postgres
+    restart: unless-stopped
+    # Tuned for 1 GB: the default max_connections=100 reserves memory for
+    # connections a single bot process will never open.
+    command:
+      - postgres
+      - -c
+      - max_connections=20
+      - -c
+      - shared_buffers=96MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+    environment:
+      POSTGRES_USER: movie_bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: movie_bot
+    ports:
+      # Bound to loopback so the database is reachable only through an SSH
+      # tunnel, never from the internet. The bot does not use this — it talks
+      # over the compose network.
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    mem_limit: 320m
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U movie_bot -d movie_bot']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  bot:
+    image: ghcr.io/ashirovsherzod/movie-bot:latest
+    container_name: movie-bot
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        # The container runs `prisma migrate deploy` before it starts polling,
+        # so it must not race the database on a cold boot.
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # `postgres` is the compose service name — the bot reaches the database
+      # over the internal network, so nothing is exposed to do it.
+      DATABASE_URL: postgresql://movie_bot:${POSTGRES_PASSWORD}@postgres:5432/movie_bot
+      NODE_ENV: production
+      # V8 otherwise sizes its heap against total system memory and holds on to
+      # it, which on a 1 GB box crowds out Postgres.
+      NODE_OPTIONS: --max-old-space-size=192
+    mem_limit: 256m
+    # Telegram allows one getUpdates consumer per bot. A second replica would
+    # fail with 409 Conflict, so this stack must never be scaled.
+    stop_grace_period: 15s
+
+volumes:
+  postgres-data:

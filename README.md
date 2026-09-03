@@ -54,10 +54,67 @@ faqat bitta `getUpdates` iste'molchisiga ruxsat beradi; ikkinchisi
 409 Conflict beradi.
 
 Image serverda emas, CI'da quriladi: 1 GB RAM'li droplet'da `npm ci` va
-TypeScript kompilyatsiyasi xotirani tugatadi.
-
-> **Holat:** deploy quvuri hali sozlanmagan — image registry'ga yuklanmaydi
-> va serverda bot konteyneri yo'q. Kod tayyor, deploy tayyor emas.
+TypeScript kompilyatsiyasi xotirani tugatadi. `main` ga har push'da
+GitHub Actions image'ni qurib GHCR'ga yuklaydi, server esa faqat `pull` qiladi.
 
 `.env` serverda `/opt/movie-bot/.env` da, `chmod 600`, root egaligida turadi.
 Image ichiga hech qachon tushmaydi (`.dockerignore`).
+
+### Bir martalik sozlash
+
+Server tayyor bo'lishi kerak: swap, Docker, `ufw`, va `/opt/movie-bot/.env`
+ichida `POSTGRES_PASSWORD`.
+
+1. **GHCR uchun token.** github.com/settings/tokens → classic token, faqat
+   `read:packages` ruxsati bilan. Serverda:
+
+   ```bash
+   echo TOKEN | docker login ghcr.io -u AshirovSherzod --password-stdin
+   ```
+
+2. **Sirlarni qo'shish** — `/opt/movie-bot/.env` ga:
+
+   ```
+   BOT_TOKEN=...
+   ADMIN_IDS=...
+   ```
+
+   `POSTGRES_PASSWORD` allaqachon shu yerda. `DATABASE_URL` yozilmaydi —
+   uni compose fayli servis nomidan yasaydi.
+
+3. **Compose faylini qo'yish:** `deploy/docker-compose.prod.yml` mazmunini
+   `/opt/movie-bot/docker-compose.yml` ga ko'chiring.
+
+4. **Ishga tushirish:**
+
+   ```bash
+   cd /opt/movie-bot && docker compose pull && docker compose up -d
+   docker compose logs -f bot
+   ```
+
+   `bot started` ko'rinsa tayyor.
+
+### Har safargi deploy
+
+`main` ga merge → CI image quradi → serverda:
+
+```bash
+cd /opt/movie-bot && docker compose pull && docker compose up -d
+```
+
+Migratsiyalar konteyner ishga tushganda avtomatik qo'llanadi.
+
+### Orqaga qaytarish
+
+Har bir build commit SHA bilan ham teglanadi:
+
+```bash
+docker compose down bot
+docker run -d --name movie-bot ... ghcr.io/ashirovsherzod/movie-bot:<SHA>
+```
+
+Yoki compose faylidagi `:latest` ni `:<SHA>` ga almashtiring.
+
+> **Diqqat:** bot serverda ishlayotganda lokalda `npm run dev` qilmang —
+> ikkalasi bir tokenni tortishtiradi va 409 Conflict beradi. Lokal ishlash
+> uchun @BotFather'dan alohida dev bot oching.
