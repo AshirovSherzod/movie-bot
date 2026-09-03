@@ -1,45 +1,53 @@
-import { Bot } from 'grammy';
+import { createBot } from './bot/bot.js';
 import { config } from './config/config.js';
 import { logger } from './config/logger.js';
-import { disconnectDatabase } from './db/client.js';
-import { AppError } from './utils/errors.util.js';
+import { disconnectDatabase, prisma } from './db/client.js';
+import { PrismaMovieRepository } from './repositories/prisma-movie.repository.js';
+import { MovieService } from './services/movie.service.js';
 
 /**
- * Entry point: boot the bot, wire cross-cutting concerns, shut down cleanly.
+ * Entry point: build the object graph, start polling, shut down cleanly.
  *
- * Long polling (CLAUDE.md §2) means this is a single long-lived worker with no
- * HTTP surface — nothing to expose, no port to bind.
+ * This is the only place that knows which repository implementation is in use.
+ * Everything below it depends on the interface (CLAUDE.md §4), which is what
+ * lets the service be tested against an in-memory store.
  *
- * NOTE: no feature handlers are registered yet beyond /start. The process boots
- * and polls, but the bot answers nothing else until the service and handler
- * layers land.
+ * Long polling (§2) means one long-lived worker with no HTTP surface — nothing
+ * to expose and no port to bind.
  */
-const bot = new Bot(config.botToken);
+const movieRepository = new PrismaMovieRepository(prisma);
+const movieService = new MovieService(movieRepository);
 
-bot.command('start', async (ctx) => {
-  await ctx.reply('Salom! Bu bot hozir ishlab chiqilmoqda — kino qidirish hali ishlamaydi.');
+const bot = createBot({
+  token: config.botToken,
+  adminIds: config.adminIds,
+  movieService,
 });
 
+/** Anything that escapes the error middleware still must not kill the process. */
+bot.catch(({ error, ctx }) => {
+  logger.error({ err: error, updateId: ctx.update.update_id }, 'error escaped the middleware');
+});
+
+let shuttingDown = false;
+
 /**
- * Single error boundary (CLAUDE.md §8). Domain errors carry their own
- * user-facing text; anything else is a bug and must not leak internals.
+ * Stops polling, then releases the connection pool.
+ *
+ * The guard matters on a small server: a second SIGTERM while the first shutdown
+ * is still draining would disconnect the database out from under an in-flight
+ * reply.
  */
-bot.catch(async ({ error, ctx }) => {
-  if (error instanceof AppError) {
-    logger.warn({ err: error, updateId: ctx.update.update_id }, 'domain error');
-    await ctx.reply(error.userMessage).catch(() => undefined);
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) {
     return;
   }
+  shuttingDown = true;
 
-  logger.error({ err: error, updateId: ctx.update.update_id }, 'unhandled error');
-  await ctx.reply('Kutilmagan xatolik. Birozdan so‘ng urinib ko‘ring.').catch(() => undefined);
-});
-
-/** Railway sends SIGTERM on redeploy; finish in-flight work and release the pool. */
-async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'shutting down');
   await bot.stop();
   await disconnectDatabase();
+  logger.info('shutdown complete');
   process.exit(0);
 }
 
@@ -50,7 +58,12 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 await bot.start({
+  // Only these update types are used, so Telegram is asked for nothing else.
+  allowed_updates: ['message'],
   onStart: (botInfo) => {
-    logger.info({ username: botInfo.username, env: config.nodeEnv }, 'bot started');
+    logger.info(
+      { username: botInfo.username, env: config.nodeEnv, admins: config.adminIds.size },
+      'bot started',
+    );
   },
 });
