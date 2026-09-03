@@ -32,29 +32,32 @@ npm run dev
 | `npm run db:up` / `db:down` | Lokal Postgres konteyneri            |
 | `npm run db:migrate`        | Prisma migratsiyasi                  |
 
-## Deploy (Railway)
+## Buyruqlar (Telegram)
 
-Bot long polling ishlatadi — HTTP endpoint yo'q, port ochilmaydi.
+| Buyruq                                                   | Kim uchun   |
+| -------------------------------------------------------- | ----------- |
+| `/start`, `/help`                                        | Hamma       |
+| 6 xonali kod yuborish                                    | Hamma       |
+| Video + caption yuborish                                 | Faqat admin |
+| `/list`, `/get`, `/edit`, `/delete`, `/upload`, `/admin` | Faqat admin |
 
-1. Railway'da yangi proyekt → **Deploy from GitHub repo**
-2. Proyektga **PostgreSQL** qo'shing — u `DATABASE_URL` ni avtomatik beradi
-3. Qolgan o'zgaruvchilarni qo'lda kiriting:
+Yuklash caption'i: 1-qator nomi, 2-qator reyting (ixtiyoriy, raqam bo'lsa),
+qolgani tavsif.
 
-   | O'zgaruvchi | Qiymat                               |
-   | ----------- | ------------------------------------ |
-   | `BOT_TOKEN` | @BotFather bergan token              |
-   | `ADMIN_IDS` | Admin Telegram ID'lari, vergul bilan |
-   | `NODE_ENV`  | `production`                         |
+## Deploy
 
-4. Deploy avtomatik boshlanadi. `start:migrate` skripti har ishga tushishda
-   `prisma migrate deploy` ni bajaradi, keyin botni ishga tushiradi.
+Maqsad: DigitalOcean droplet, Docker Compose bilan (bot + Postgres).
 
-> **Muhim:** `numReplicas` 1 bo'lib qolishi shart. Telegram bitta bot uchun
-> faqat bitta `getUpdates` iste'molchisiga ruxsat beradi — ikkinchi replika
-> 409 Conflict xatosini keltirib chiqaradi.
+Bot long polling ishlatadi — HTTP endpoint yo'q, port ochilmaydi va
+**bir vaqtda faqat bitta nusxa ishlashi shart**. Telegram bitta bot uchun
+faqat bitta `getUpdates` iste'molchisiga ruxsat beradi; ikkinchisi
+409 Conflict beradi.
 
-## Holat
+Image serverda emas, CI'da quriladi: 1 GB RAM'li droplet'da `npm ci` va
+TypeScript kompilyatsiyasi xotirani tugatadi.
 
-Ishlab chiqilmoqda. Bot hozircha faqat `/start` ga javob beradi —
-kino yuklash va kod bo'yicha qidirish hali yozilmagan.
-Bajarilgan qadamlar uchun Issues bo'limiga qarang.
+> **Holat:** deploy quvuri hali sozlanmagan — image registry'ga yuklanmaydi
+> va serverda bot konteyneri yo'q. Kod tayyor, deploy tayyor emas.
+
+`.env` serverda `/opt/movie-bot/.env` da, `chmod 600`, root egaligida turadi.
+Image ichiga hech qachon tushmaydi (`.dockerignore`).

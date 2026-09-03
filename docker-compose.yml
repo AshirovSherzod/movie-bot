@@ -1,4 +1,4 @@
-# Local development database only. Production (Railway) provides its own Postgres.
+# Local development database only. The production database runs on the droplet.
 services:
   postgres:
     image: postgres:16-alpine
