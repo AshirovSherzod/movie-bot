@@ -20,7 +20,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # postinstall runs `prisma generate`, which needs no database connection.
+      # postinstall runs `prisma generate`; it needs no database connection.
       - run: npm ci
 
       - run: npm run typecheck

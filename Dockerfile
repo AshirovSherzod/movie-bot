@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # --- build stage -------------------------------------------------------------
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 
 # Install with the lockfile so the image matches what was tested.
@@ -16,14 +16,15 @@ COPY src ./src
 RUN npm run build
 
 # --- runtime stage -----------------------------------------------------------
-FROM node:20-alpine AS runtime
+FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
 COPY package.json package-lock.json ./
 COPY prisma.config.ts ./
 COPY src/db/prisma ./src/db/prisma
-# Prisma CLI stays in the image: migrations are applied at container start.
+# prisma is a runtime dependency here, not a dev tool: `migrate deploy`
+# runs at container start, so the CLI must survive --omit=dev.
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
