@@ -82,3 +82,33 @@ export class RateLimitedError extends AppError {
     super(`Telegram user ${String(telegramId)} rate limited for ${String(retryAfterMs)}ms`);
   }
 }
+
+/** Format instructions, shown whenever a caption cannot be used. */
+export const CAPTION_FORMAT_HELP = [
+  'Videoni caption bilan yuboring:',
+  '',
+  '1-qator — kino nomi',
+  '2-qator — reyting (ixtiyoriy)',
+  'qolgani — tavsif (ixtiyoriy)',
+  '',
+  'Masalan:',
+  'Interstellar',
+  '8.6',
+  'Kosmosga sayohat haqida film.',
+].join('\n');
+
+/**
+ * The video arrived without a usable caption.
+ *
+ * The user message repeats the expected format rather than only saying "wrong",
+ * because the admin has already uploaded the file and needs to know what to fix
+ * before sending it again.
+ */
+export class InvalidCaptionError extends AppError {
+  readonly userMessage: string;
+
+  constructor(problem: string) {
+    super(`Caption rejected: ${problem}`);
+    this.userMessage = `❌ ${problem}\n\n${CAPTION_FORMAT_HELP}`;
+  }
+}

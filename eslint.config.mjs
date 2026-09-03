@@ -161,6 +161,17 @@ export default tseslint.config(
     },
   },
 
+  // BotContext is currently an alias of grammY's Context, which makes every
+  // `MiddlewareFn<BotContext>` look redundant to this rule. The indirection is
+  // deliberate: it is the documented seam where a plugin flavor gets added, and
+  // spelling it out now means no handler signature has to change later.
+  {
+    files: ['src/bot/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unnecessary-type-arguments': 'off',
+    },
+  },
+
   // ---- Config files & tests ----
   {
     files: ['src/config/**/*.ts', 'src/index.ts'],
