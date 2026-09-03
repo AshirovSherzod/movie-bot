@@ -112,3 +112,18 @@ export class InvalidCaptionError extends AppError {
     this.userMessage = `❌ ${problem}\n\n${CAPTION_FORMAT_HELP}`;
   }
 }
+
+/**
+ * A command was called with arguments that could not be used.
+ *
+ * The usage line is part of the user message: an admin who mistyped needs the
+ * correct shape in front of them, not a bare rejection.
+ */
+export class InvalidCommandError extends AppError {
+  readonly userMessage: string;
+
+  constructor(problem: string, usage: string) {
+    super(`Command rejected: ${problem}`);
+    this.userMessage = [`❌ ${problem}`, '', usage].join('\n');
+  }
+}
