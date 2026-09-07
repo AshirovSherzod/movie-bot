@@ -18,9 +18,9 @@ const USAGE = [
   'Maydonlar: nomi, reyting, tavsif',
   '',
   'Misollar:',
-  '/edit 123456 nomi Interstellar',
-  '/edit 123456 reyting 8.6',
-  '/edit 123456 tavsif -   (maydonni tozalaydi)',
+  '/edit 42 nomi Interstellar',
+  '/edit 42 reyting 8.6',
+  '/edit 42 tavsif -   (maydonni tozalaydi)',
 ].join('\n');
 
 /** Value that clears an optional field, since an empty argument cannot be typed. */
@@ -60,7 +60,7 @@ export function createUpdateMovieHandler(movieService: MovieService) {
 
     const code = movieCodeSchema.safeParse(rawCode ?? '');
     if (!code.success) {
-      throw new InvalidCommandError('Kod 6 ta raqamdan iborat bo‘lishi kerak.', USAGE);
+      throw new InvalidCommandError('Kod faqat raqamlardan iborat bo‘lishi kerak.', USAGE);
     }
 
     const field = (rawField ?? '').toLowerCase();

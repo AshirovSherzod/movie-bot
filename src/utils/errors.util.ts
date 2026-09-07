@@ -26,13 +26,13 @@ export class MovieNotFoundError extends AppError {
 }
 
 /**
- * Input was not a well-formed 6-digit code.
+ * Input was not a well-formed code.
  *
  * The raw input is deliberately kept out of `userMessage`: echoing arbitrary
  * user text back into a Telegram reply invites formatting-injection.
  */
 export class InvalidCodeError extends AppError {
-  readonly userMessage = 'Kod 6 ta raqamdan iborat bo‘lishi kerak. Masalan: 123456';
+  readonly userMessage = 'Kod faqat raqamlardan iborat bo‘lishi kerak. Masalan: 42';
 
   constructor(message = 'Value is not a valid movie code') {
     super(message);
@@ -69,8 +69,10 @@ export class NotAuthorizedError extends AppError {
 /**
  * The user exceeded the allowed number of code lookups.
  *
- * Codes are only six digits, so this limit — not code length — is what stops
- * someone enumerating the whole space (CLAUDE.md §7).
+ * With codes as short as a single digit this limit no longer prevents someone
+ * walking the whole space — it only slows them down. Short codes were chosen
+ * for how easily they are typed, which means the code is an identifier rather
+ * than a secret.
  */
 export class RateLimitedError extends AppError {
   readonly userMessage = 'Juda ko‘p urinish. Bir daqiqadan so‘ng qayta urinib ko‘ring.';

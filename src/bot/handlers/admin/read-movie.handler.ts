@@ -5,7 +5,7 @@ import { InvalidCommandError } from '../../../utils/errors.util.js';
 import { formatMovieDetail } from '../../../utils/format.util.js';
 import { movieCodeSchema } from '../../../utils/validation.util.js';
 
-const USAGE = 'Ishlatilishi: /get 123456';
+const USAGE = 'Ishlatilishi: /get 42';
 
 /**
  * Shows one movie in full, including the fields the public caption leaves out.
@@ -17,7 +17,7 @@ export function createReadMovieHandler(movieService: MovieService) {
   return async (ctx: CommandContext<BotContext>): Promise<void> => {
     const parsed = movieCodeSchema.safeParse(ctx.match);
     if (!parsed.success) {
-      throw new InvalidCommandError('Kod 6 ta raqamdan iborat bo‘lishi kerak.', USAGE);
+      throw new InvalidCommandError('Kod faqat raqamlardan iborat bo‘lishi kerak.', USAGE);
     }
 
     const movie = await movieService.getMovieByCode(parsed.data);

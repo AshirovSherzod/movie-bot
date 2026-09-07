@@ -45,7 +45,7 @@ describe('create movie handler', () => {
 
     expect(replies).toHaveLength(1);
     expect(replies[0]).toContain('Yuklandi');
-    expect(replies[0]).toMatch(/\d{6}/);
+    expect(replies[0]).toMatch(/[1-9]\d*/);
     expect(await service.listMovies()).toMatchObject({ total: 1 });
   });
 

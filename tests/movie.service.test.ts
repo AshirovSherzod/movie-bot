@@ -12,13 +12,6 @@ import {
 } from '../src/utils/errors.util.js';
 import { InMemoryMovieRepository } from './helpers/in-memory-movie.repository.js';
 
-const generatorMocks = vi.hoisted(() => ({ generateMovieCode: vi.fn() }));
-
-vi.mock('../src/utils/code-generator.util.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/utils/code-generator.util.js')>();
-  return { ...actual, generateMovieCode: generatorMocks.generateMovieCode };
-});
-
 function input(overrides: Partial<CreateMovieInput> = {}): CreateMovieInput {
   return {
     title: 'Interstellar',
@@ -29,76 +22,143 @@ function input(overrides: Partial<CreateMovieInput> = {}): CreateMovieInput {
   };
 }
 
-/** Hands out the given codes in order, then keeps repeating a fallback. */
-function codeSequence(...codes: string[]): void {
-  const queue = [...codes];
-  generatorMocks.generateMovieCode.mockImplementation(() => queue.shift() ?? '999999');
-}
-
 describe('MovieService', () => {
   let repository: InMemoryMovieRepository;
   let service: MovieService;
 
   beforeEach(() => {
-    generatorMocks.generateMovieCode.mockReset();
-    codeSequence('100001');
     repository = new InMemoryMovieRepository();
     service = new MovieService(repository);
   });
 
-  describe('createMovie', () => {
-    it('stores the movie under a generated code', async () => {
+  /** Uploads `count` movies and returns the codes they were given. */
+  async function uploadMany(count: number): Promise<string[]> {
+    const codes: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const movie = await service.createMovie(input({ title: `Movie ${String(i)}` }));
+      codes.push(movie.code);
+    }
+    return codes;
+  }
+
+  describe('code assignment', () => {
+    it('gives the first movie a single-digit code', async () => {
       const movie = await service.createMovie(input());
 
-      expect(movie.code).toBe('100001');
-      expect(movie.title).toBe('Interstellar');
-      expect(await repository.findByCode('100001')).not.toBeNull();
+      expect(movie.code).toMatch(/^[1-9]$/);
+    });
+
+    it('fills the whole single-digit tier before growing', async () => {
+      const codes = await uploadMany(9);
+
+      expect(new Set(codes)).toEqual(new Set(['1', '2', '3', '4', '5', '6', '7', '8', '9']));
+    });
+
+    it('moves to two digits once the first tier is full', async () => {
+      await uploadMany(9);
+
+      const tenth = await service.createMovie(input());
+
+      expect(tenth.code).toMatch(/^[1-9]\d$/);
+    });
+
+    it('moves to three digits once the second tier is full', async () => {
+      await uploadMany(99);
+
+      const next = await service.createMovie(input());
+
+      expect(next.code).toMatch(/^[1-9]\d{2}$/);
+    });
+
+    it('never repeats a code', async () => {
+      const codes = await uploadMany(120);
+
+      expect(new Set(codes).size).toBe(120);
+    });
+
+    it('never issues a code starting with zero', async () => {
+      const codes = await uploadMany(120);
+
+      expect(codes.every((code) => !code.startsWith('0'))).toBe(true);
+    });
+
+    it('does not hand out codes in order', async () => {
+      // Nine uploads take the whole first tier, so order is only visible from
+      // the second tier onwards.
+      await uploadMany(9);
+      const codes = await uploadMany(20);
+
+      const consecutive = codes.slice(1).filter((code, i) => Number(code) === Number(codes[i]) + 1);
+
+      expect(consecutive.length).toBeLessThan(codes.length / 2);
+    });
+
+    it('reuses a freed short code before growing again', async () => {
+      const codes = await uploadMany(9);
+      const freed = codes[3];
+      expect(freed).toBeDefined();
+      await service.deleteMovie(freed ?? '');
+
+      const next = await service.createMovie(input());
+
+      expect(next.code).toBe(freed);
+    });
+
+    it('leaves legacy six-digit codes out of the way', async () => {
+      // A movie stored before short codes existed occupies no short slot.
+      await repository.create({
+        code: '000007',
+        title: 'Legacy',
+        rating: null,
+        description: null,
+        fileId: 'f',
+      });
+
+      const movie = await service.createMovie(input());
+
+      expect(movie.code).toMatch(/^[1-9]$/);
     });
 
     it('never lets the caller choose the code', async () => {
-      // Passing `code` is a type error; this covers the runtime path too, for
-      // values that arrive from unvalidated input.
-      const smuggled = { ...input(), code: '000000' } as CreateMovieInput;
+      const smuggled = { ...input(), code: '999999' } as CreateMovieInput;
 
       const movie = await service.createMovie(smuggled);
 
-      expect(movie.code).toBe('100001');
+      expect(movie.code).not.toBe('999999');
+      expect(movie.code).toMatch(/^[1-9]$/);
     });
 
-    it('retries with a new code when the first one collides', async () => {
-      codeSequence('100001', '100001', '100002');
-      await service.createMovie(input({ title: 'First' }));
+    it('retries when the insert loses a race', async () => {
+      const create = vi.spyOn(repository, 'create');
+      create.mockRejectedValueOnce(new DuplicateCodeError('1'));
 
-      const second = await service.createMovie(input({ title: 'Second' }));
+      const movie = await service.createMovie(input());
 
-      expect(second.code).toBe('100002');
-      expect(generatorMocks.generateMovieCode).toHaveBeenCalledTimes(3);
+      expect(movie.code).toMatch(/^[1-9]$/);
+      expect(create).toHaveBeenCalledTimes(2);
     });
 
-    it('gives up after MAX_CODE_ATTEMPTS collisions', async () => {
-      await service.createMovie(input());
+    it('gives up after MAX_CODE_ATTEMPTS lost races', async () => {
+      vi.spyOn(repository, 'create').mockRejectedValue(new DuplicateCodeError('1'));
 
-      generatorMocks.generateMovieCode.mockReturnValue('100001');
       await expect(service.createMovie(input())).rejects.toThrow(CodeGenerationFailedError);
-    });
-
-    it('does not exceed MAX_CODE_ATTEMPTS draws', async () => {
-      await service.createMovie(input());
-
-      generatorMocks.generateMovieCode.mockReset();
-      generatorMocks.generateMovieCode.mockReturnValue('100001');
-      await expect(service.createMovie(input())).rejects.toThrow(CodeGenerationFailedError);
-
-      expect(generatorMocks.generateMovieCode).toHaveBeenCalledTimes(MAX_CODE_ATTEMPTS);
     });
 
     it('reports how many attempts were made', async () => {
-      await service.createMovie(input());
-      generatorMocks.generateMovieCode.mockReturnValue('100001');
+      vi.spyOn(repository, 'create').mockRejectedValue(new DuplicateCodeError('1'));
 
       await expect(service.createMovie(input())).rejects.toMatchObject({
         attempts: MAX_CODE_ATTEMPTS,
       });
+    });
+
+    it('never surfaces DuplicateCodeError to the caller', async () => {
+      vi.spyOn(repository, 'create').mockRejectedValue(new DuplicateCodeError('1'));
+
+      const failure: unknown = await service.createMovie(input()).catch((error: unknown) => error);
+
+      expect(failure).not.toBeInstanceOf(DuplicateCodeError);
+      expect(failure).toBeInstanceOf(CodeGenerationFailedError);
     });
 
     it('propagates repository failures that are not collisions', async () => {
@@ -107,25 +167,27 @@ describe('MovieService', () => {
 
       await expect(service.createMovie(input())).rejects.toThrow(boom);
     });
+  });
 
-    it('stops retrying as soon as a code succeeds', async () => {
-      codeSequence('100001', '100002');
-      await service.createMovie(input());
-      await service.createMovie(input());
+  describe('createMovie', () => {
+    it('stores the supplied fields', async () => {
+      const movie = await service.createMovie(input());
 
-      expect(generatorMocks.generateMovieCode).toHaveBeenCalledTimes(2);
+      expect(movie.title).toBe('Interstellar');
+      expect(movie.rating).toBe('8.6');
+      expect(await repository.findByCode(movie.code)).not.toBeNull();
     });
   });
 
   describe('getMovieByCode', () => {
     it('returns the stored movie', async () => {
-      await service.createMovie(input());
+      const created = await service.createMovie(input());
 
-      expect((await service.getMovieByCode('100001')).title).toBe('Interstellar');
+      expect((await service.getMovieByCode(created.code)).title).toBe('Interstellar');
     });
 
     it('throws MovieNotFoundError instead of returning null', async () => {
-      await expect(service.getMovieByCode('000000')).rejects.toThrow(MovieNotFoundError);
+      await expect(service.getMovieByCode('999999')).rejects.toThrow(MovieNotFoundError);
     });
 
     it('carries the code on the error for logging', async () => {
@@ -135,10 +197,7 @@ describe('MovieService', () => {
 
   describe('listMovies', () => {
     beforeEach(async () => {
-      codeSequence('100001', '100002', '100003', '100004', '100005');
-      for (let i = 0; i < 5; i += 1) {
-        await service.createMovie(input({ title: `Movie ${String(i)}` }));
-      }
+      await uploadMany(5);
     });
 
     it('defaults to page 1 with the default page size', async () => {
@@ -153,15 +212,15 @@ describe('MovieService', () => {
     it('returns newest first', async () => {
       const page = await service.listMovies();
 
-      expect(page.movies[0]?.code).toBe('100005');
+      expect(page.movies[0]?.title).toBe('Movie 4');
     });
 
     it('splits results across pages', async () => {
       const first = await service.listMovies({ page: 1, pageSize: 2 });
       const second = await service.listMovies({ page: 2, pageSize: 2 });
 
-      expect(first.movies.map((movie) => movie.code)).toEqual(['100005', '100004']);
-      expect(second.movies.map((movie) => movie.code)).toEqual(['100003', '100002']);
+      expect(first.movies.map((movie) => movie.title)).toEqual(['Movie 4', 'Movie 3']);
+      expect(second.movies.map((movie) => movie.title)).toEqual(['Movie 2', 'Movie 1']);
       expect(first.totalPages).toBe(3);
     });
 
@@ -197,66 +256,51 @@ describe('MovieService', () => {
   });
 
   describe('updateMovie', () => {
+    let code: string;
+
     beforeEach(async () => {
-      await service.createMovie(input());
+      code = (await service.createMovie(input())).code;
     });
 
     it('changes only the supplied fields', async () => {
-      const updated = await service.updateMovie('100001', { title: 'Renamed' });
+      const updated = await service.updateMovie(code, { title: 'Renamed' });
 
       expect(updated.title).toBe('Renamed');
       expect(updated.rating).toBe('8.6');
     });
 
     it('clears a field on an explicit null', async () => {
-      expect((await service.updateMovie('100001', { rating: null })).rating).toBeNull();
+      expect((await service.updateMovie(code, { rating: null })).rating).toBeNull();
     });
 
     it('leaves the code untouched', async () => {
-      expect((await service.updateMovie('100001', { title: 'Renamed' })).code).toBe('100001');
+      expect((await service.updateMovie(code, { title: 'Renamed' })).code).toBe(code);
     });
 
     it('throws MovieNotFoundError for an unknown code', async () => {
-      await expect(service.updateMovie('000000', { title: 'x' })).rejects.toThrow(
+      await expect(service.updateMovie('999999', { title: 'x' })).rejects.toThrow(
         MovieNotFoundError,
       );
     });
   });
 
   describe('deleteMovie', () => {
+    let code: string;
+
     beforeEach(async () => {
-      await service.createMovie(input());
+      code = (await service.createMovie(input())).code;
     });
 
     it('removes the movie', async () => {
-      await service.deleteMovie('100001');
+      await service.deleteMovie(code);
 
-      await expect(service.getMovieByCode('100001')).rejects.toThrow(MovieNotFoundError);
+      await expect(service.getMovieByCode(code)).rejects.toThrow(MovieNotFoundError);
     });
 
     it('reports a second delete rather than succeeding silently', async () => {
-      await service.deleteMovie('100001');
+      await service.deleteMovie(code);
 
-      await expect(service.deleteMovie('100001')).rejects.toThrow(MovieNotFoundError);
-    });
-
-    it('frees the code for a later upload', async () => {
-      await service.deleteMovie('100001');
-      codeSequence('100001');
-
-      expect((await service.createMovie(input({ title: 'Second' }))).code).toBe('100001');
-    });
-  });
-
-  describe('collision handling is internal', () => {
-    it('never surfaces DuplicateCodeError to the caller', async () => {
-      generatorMocks.generateMovieCode.mockReturnValue('100001');
-      await service.createMovie(input());
-
-      const failure: unknown = await service.createMovie(input()).catch((error: unknown) => error);
-
-      expect(failure).not.toBeInstanceOf(DuplicateCodeError);
-      expect(failure).toBeInstanceOf(CodeGenerationFailedError);
+      await expect(service.deleteMovie(code)).rejects.toThrow(MovieNotFoundError);
     });
   });
 });

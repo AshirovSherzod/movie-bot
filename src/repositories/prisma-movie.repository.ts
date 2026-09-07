@@ -84,6 +84,12 @@ export class PrismaMovieRepository implements MovieRepository {
     return await this.prisma.movie.count();
   }
 
+  async listAllCodes(): Promise<string[]> {
+    // Only the column that matters — the row payload is irrelevant here.
+    const rows = await this.prisma.movie.findMany({ select: { code: true } });
+    return rows.map((row) => row.code);
+  }
+
   async updateByCode(code: string, patch: MovieUpdate): Promise<Movie | null> {
     try {
       const row = await this.prisma.movie.update({ where: { code }, data: patch });
