@@ -5,7 +5,7 @@ import { InvalidCommandError } from '../../../utils/errors.util.js';
 import { escapeHtml } from '../../../utils/format.util.js';
 import { movieCodeSchema } from '../../../utils/validation.util.js';
 
-const USAGE = 'Ishlatilishi: /delete 123456';
+const USAGE = 'Ishlatilishi: /delete 42';
 
 /**
  * Removes a movie and frees its code.
@@ -22,7 +22,7 @@ export function createDeleteMovieHandler(movieService: MovieService) {
   return async (ctx: CommandContext<BotContext>): Promise<void> => {
     const parsed = movieCodeSchema.safeParse(ctx.match);
     if (!parsed.success) {
-      throw new InvalidCommandError('Kod 6 ta raqamdan iborat bo‘lishi kerak.', USAGE);
+      throw new InvalidCommandError('Kod faqat raqamlardan iborat bo‘lishi kerak.', USAGE);
     }
 
     const movie = await movieService.getMovieByCode(parsed.data);

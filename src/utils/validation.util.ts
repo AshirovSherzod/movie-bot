@@ -17,7 +17,7 @@ const MAX_RATING_LENGTH = 20;
 export const movieCodeSchema = z
   .string()
   .trim()
-  .regex(MOVIE_CODE_PATTERN, 'Kod 6 ta raqamdan iborat bo‘lishi kerak.');
+  .regex(MOVIE_CODE_PATTERN, 'Kod faqat raqamlardan iborat bo‘lishi kerak.');
 
 export const movieTitleSchema = z
   .string()

@@ -6,7 +6,13 @@ import type {
   MoviePageRequest,
   MovieUpdate,
 } from '../types/movie.types.js';
-import { generateMovieCode } from '../utils/code-generator.util.js';
+import {
+  MAX_CODE_LENGTH,
+  MIN_CODE_LENGTH,
+  pickRandom,
+  randomCodeInTier,
+  tierFor,
+} from '../utils/code-generator.util.js';
 import {
   CodeGenerationFailedError,
   DuplicateCodeError,
@@ -22,6 +28,14 @@ import {
  * saturated, not that the caller was unlucky.
  */
 export const MAX_CODE_ATTEMPTS = 10;
+
+/**
+ * Above this many slots a tier is enumerated by random draw instead of by
+ * listing every free code. The small tiers are worth enumerating because they
+ * fill up, and a random draw into a nearly full tier keeps missing; the large
+ * ones are so sparse that a draw succeeds on the first try.
+ */
+const ENUMERATION_LIMIT = 10_000;
 
 /** Used when a caller does not specify a page size. */
 export const DEFAULT_PAGE_SIZE = 10;
@@ -41,23 +55,25 @@ export class MovieService {
   constructor(private readonly movies: MovieRepository) {}
 
   /**
-   * Stores a movie under a freshly generated code.
+   * Stores a movie under the shortest code still available.
    *
-   * Rather than asking whether a code is free and then inserting it, this
-   * relies on the unique constraint and retries on rejection. Checking first
-   * would leave a window in which another upload could take the same code
-   * between the check and the insert.
+   * The chosen code is still written optimistically and retried on rejection:
+   * reading which codes are taken and then inserting leaves a window in which a
+   * concurrent upload can claim the same one, and the unique constraint is the
+   * only thing that closes it.
    *
    * @throws CodeGenerationFailedError after {@link MAX_CODE_ATTEMPTS} collisions.
    */
   async createMovie(input: CreateMovieInput): Promise<Movie> {
     for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
+      const code = await this.nextFreeCode();
+
       try {
         // Fields are listed explicitly rather than spread: a spread would let an
         // unexpected `code` on the input override the generated one, which is
         // exactly the randomness this method exists to guarantee (§7).
         return await this.movies.create({
-          code: generateMovieCode(),
+          code,
           title: input.title,
           rating: input.rating,
           description: input.description,
@@ -68,6 +84,54 @@ export class MovieService {
           continue;
         }
         throw error;
+      }
+    }
+
+    throw new CodeGenerationFailedError(MAX_CODE_ATTEMPTS);
+  }
+
+  /**
+   * Picks a code from the shortest tier that still has a free slot.
+   *
+   * Within a tier the choice is random, never the next number up: sequential
+   * codes would let anyone who received one guess the neighbours, and would
+   * leak how many movies exist.
+   *
+   * Legacy six-digit codes with a leading zero sit outside every tier's numeric
+   * range, so they occupy no slot and simply never collide.
+   *
+   * @throws CodeGenerationFailedError when every tier up to the maximum length
+   * is full — which needs a billion movies, not bad luck.
+   */
+  private async nextFreeCode(): Promise<string> {
+    const used = new Set(await this.movies.listAllCodes());
+
+    for (let length = MIN_CODE_LENGTH; length <= MAX_CODE_LENGTH; length += 1) {
+      const tier = tierFor(length);
+
+      if (tier.size <= ENUMERATION_LIMIT) {
+        const free: string[] = [];
+        for (let value = tier.min; value <= tier.max; value += 1) {
+          const candidate = String(value);
+          if (!used.has(candidate)) {
+            free.push(candidate);
+          }
+        }
+
+        const chosen = pickRandom(free);
+        if (chosen !== undefined) {
+          return chosen;
+        }
+        continue;
+      }
+
+      // Large tiers are sparse enough that a random draw lands on a free code
+      // almost immediately; listing millions of candidates to pick one would not.
+      for (let draw = 0; draw < MAX_CODE_ATTEMPTS; draw += 1) {
+        const candidate = randomCodeInTier(tier);
+        if (!used.has(candidate)) {
+          return candidate;
+        }
       }
     }
 

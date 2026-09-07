@@ -87,7 +87,7 @@ index.ts                (entry point — bot init, middleware wiring)
 ## 7. Security Rules
 
 - **Admin identification**: admin Telegram IDs live only in an env variable (`ADMIN_IDS`, comma-separated), loaded once at boot into a `Set<number>`. Never hardcode IDs inline in handler logic.
-- **Brute-force protection**: movie codes are only 6 digits (a bounded search space), so rate-limit code lookups per user (e.g. max N attempts per minute) — this, not code complexity, is the primary defense here.
+- **Brute-force protection**: movie codes are deliberately short — they start at one digit and grow a tier at a time — so the code is an easy-to-type identifier, not a secret. Rate-limit code lookups per user (e.g. max N attempts per minute); this slows enumeration but, at these lengths, cannot prevent it. Do not treat a code as an access control.
 - **Code generation**: use Node's `crypto.randomInt`, not `Math.random`, for generating codes.
 - **Input validation**: validate all user-facing input (code format, edit command arguments) with `zod` at the handler boundary, before it reaches a service.
 - **SQL safety**: all queries go through Prisma's query builder — never raw string-concatenated SQL.

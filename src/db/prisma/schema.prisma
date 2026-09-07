@@ -11,7 +11,7 @@ datasource db {
 
 model Movie {
   id          String   @id @default(uuid())
-  code        String   @unique @db.Char(6)
+  code        String   @unique @db.VarChar(16)
   title       String
   rating      String?
   description String?

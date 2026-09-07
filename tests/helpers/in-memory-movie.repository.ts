@@ -64,6 +64,10 @@ export class InMemoryMovieRepository implements MovieRepository {
     return Promise.resolve(this.movies.size);
   }
 
+  listAllCodes(): Promise<string[]> {
+    return Promise.resolve([...this.movies.keys()]);
+  }
+
   updateByCode(code: string, patch: MovieUpdate): Promise<Movie | null> {
     const existing = this.movies.get(code);
     if (existing === undefined) {

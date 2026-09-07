@@ -35,6 +35,16 @@ export interface MovieRepository {
   count(): Promise<number>;
 
   /**
+   * Every code currently in use.
+   *
+   * Returned whole rather than queried per candidate because the service picks
+   * the shortest tier that still has a free slot, which means knowing what is
+   * taken across all of them. At this scale (CLAUDE.md §1, under 1000 movies)
+   * that is one cheap query returning a few short strings.
+   */
+  listAllCodes(): Promise<string[]>;
+
+  /**
    * Applies a partial update. Absent keys are left unchanged.
    *
    * @returns the updated movie, or `null` if no movie has this code.

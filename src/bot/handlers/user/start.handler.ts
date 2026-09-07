@@ -4,9 +4,9 @@ import type { BotContext } from '../../../types/context.types.js';
 const GREETING = [
   '👋 Salom!',
   '',
-  'Kino olish uchun menga <b>6 xonali kodni</b> yuboring.',
+  'Kino olish uchun menga <b>kodni</b> yuboring.',
   '',
-  'Masalan: <code>123456</code>',
+  'Masalan: <code>42</code>',
   '',
   'Kanalga obuna bo‘lish shart emas.',
 ].join('\n');

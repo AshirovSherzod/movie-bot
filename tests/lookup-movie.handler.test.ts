@@ -91,8 +91,9 @@ describe('lookup handler', () => {
   });
 
   it.each([
-    ['too short', '12345'],
-    ['too long', '1234567'],
+    // Short codes are valid now, so length only fails past the maximum.
+    ['beyond the maximum length', '1234567890'],
+    ['spaces inside', '12 34'],
     ['letters', 'salom'],
     ['empty', ''],
     ['mixed', '12ab56'],
