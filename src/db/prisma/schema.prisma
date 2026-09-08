@@ -21,3 +21,26 @@ model Movie {
 
   @@map("movies")
 }
+
+/// Admins appointed by the superadmin through the bot.
+///
+/// The superadmin is deliberately absent from this table: it lives in the
+/// environment because it is the root of trust. If it were a row, deleting that
+/// row — or losing the database — would leave nobody able to manage the bot.
+model Admin {
+  id String @id @default(uuid())
+
+  /// Telegram ids exceed a 32-bit integer, so this must be a bigint.
+  telegramId BigInt @unique @map("telegram_id")
+
+  /// Display name captured from Telegram when the admin was added. Null when
+  /// the person was added by id and Telegram would not reveal a name.
+  name String?
+
+  /// Who appointed them. Only ever the superadmin today, kept for the audit
+  /// trail if that ever changes.
+  addedBy BigInt   @map("added_by")
+  addedAt DateTime @default(now()) @map("added_at")
+
+  @@map("admins")
+}

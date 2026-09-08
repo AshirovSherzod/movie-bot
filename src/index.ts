@@ -2,7 +2,9 @@ import { createBot } from './bot/bot.js';
 import { config } from './config/config.js';
 import { logger } from './config/logger.js';
 import { disconnectDatabase, prisma } from './db/client.js';
+import { PrismaAdminRepository } from './repositories/prisma-admin.repository.js';
 import { PrismaMovieRepository } from './repositories/prisma-movie.repository.js';
+import { AdminService } from './services/admin.service.js';
 import { MovieService } from './services/movie.service.js';
 
 /**
@@ -22,9 +24,18 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 const movieRepository = new PrismaMovieRepository(prisma);
 const movieService = new MovieService(movieRepository);
 
+const adminRepository = new PrismaAdminRepository(prisma);
+const adminService = new AdminService(adminRepository, config.superadminId);
+
+if (config.superadminFromFallback) {
+  // Worth saying out loud: the seat was inherited from ADMIN_IDS rather than
+  // chosen, and the fallback is meant to be temporary.
+  logger.warn('SUPERADMIN_ID is not set — falling back to the first ADMIN_IDS entry');
+}
+
 const bot = createBot({
   token: config.botToken,
-  adminIds: config.adminIds,
+  adminService,
   movieService,
 });
 
@@ -92,11 +103,9 @@ try {
 
 await bot.start({
   // Only these update types are used, so Telegram is asked for nothing else.
-  allowed_updates: ['message'],
+  // Buttons arrive as callback queries, so admin management needs them too.
+  allowed_updates: ['message', 'callback_query'],
   onStart: (botInfo) => {
-    logger.info(
-      { username: botInfo.username, env: config.nodeEnv, admins: config.adminIds.size },
-      'bot started',
-    );
+    logger.info({ username: botInfo.username, env: config.nodeEnv }, 'bot started');
   },
 });

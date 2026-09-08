@@ -1,60 +1,134 @@
-import { describe, expect, it, vi } from 'vitest';
-import { isAdmin, requireAdmin } from '../src/bot/middlewares/auth.middleware.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  isAdminUser,
+  requireAdmin,
+  requireSuperadmin,
+} from '../src/bot/middlewares/auth.middleware.js';
 import { errorMiddleware } from '../src/bot/middlewares/error.middleware.js';
-import { AppError, MovieNotFoundError, NotAuthorizedError } from '../src/utils/errors.util.js';
+import { AdminService } from '../src/services/admin.service.js';
+import {
+  AppError,
+  MovieNotFoundError,
+  NotAuthorizedError,
+  NotSuperadminError,
+} from '../src/utils/errors.util.js';
 import { captureError } from './helpers/capture-error.js';
 import { fakeContext } from './helpers/fake-context.js';
+import { InMemoryAdminRepository } from './helpers/in-memory-admin.repository.js';
 
-const admins: ReadonlySet<number> = new Set([111, 222]);
+const SUPERADMIN = 111;
+const APPOINTED = 222;
+const STRANGER = 999;
+
 const noop = (): Promise<void> => Promise.resolve();
 
-describe('requireAdmin', () => {
-  it('lets an admin through', async () => {
-    const next = vi.fn(noop);
-    const { ctx } = fakeContext({ telegramId: 111 });
+describe('auth middleware', () => {
+  let adminService: AdminService;
 
-    await requireAdmin(admins)(ctx, next);
-
-    expect(next).toHaveBeenCalledOnce();
+  beforeEach(async () => {
+    const repository = new InMemoryAdminRepository();
+    adminService = new AdminService(repository, SUPERADMIN);
+    await adminService.addAdmin({ telegramId: APPOINTED, name: 'Aziz', by: SUPERADMIN });
   });
 
-  it('rejects a non-admin', async () => {
-    const next = vi.fn(noop);
-    const { ctx } = fakeContext({ telegramId: 999 });
+  describe('requireAdmin', () => {
+    it('lets an appointed admin through', async () => {
+      const next = vi.fn(noop);
+      const { ctx } = fakeContext({ telegramId: APPOINTED });
 
-    await expect(requireAdmin(admins)(ctx, next)).rejects.toThrow(NotAuthorizedError);
-    expect(next).not.toHaveBeenCalled();
+      await requireAdmin(adminService)(ctx, next);
+
+      expect(next).toHaveBeenCalledOnce();
+    });
+
+    it('lets the superadmin through — it outranks an admin', async () => {
+      const next = vi.fn(noop);
+      const { ctx } = fakeContext({ telegramId: SUPERADMIN });
+
+      await requireAdmin(adminService)(ctx, next);
+
+      expect(next).toHaveBeenCalledOnce();
+    });
+
+    it('rejects a stranger', async () => {
+      const next = vi.fn(noop);
+      const { ctx } = fakeContext({ telegramId: STRANGER });
+
+      await expect(requireAdmin(adminService)(ctx, next)).rejects.toThrow(NotAuthorizedError);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('treats an update with no sender as not an admin', async () => {
+      const next = vi.fn(noop);
+      const { ctx } = fakeContext({ telegramId: undefined });
+
+      await expect(requireAdmin(adminService)(ctx, next)).rejects.toThrow(NotAuthorizedError);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('rejects someone who has just been removed', async () => {
+      await adminService.removeAdmin({ telegramId: APPOINTED, by: SUPERADMIN });
+      const next = vi.fn(noop);
+      const { ctx } = fakeContext({ telegramId: APPOINTED });
+
+      await expect(requireAdmin(adminService)(ctx, next)).rejects.toThrow(NotAuthorizedError);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('does not leak the telegram id into the user-facing message', async () => {
+      const { ctx } = fakeContext({ telegramId: 987_654_321 });
+
+      const error = await captureError(() => requireAdmin(adminService)(ctx, vi.fn(noop)));
+
+      expect(error).toBeInstanceOf(NotAuthorizedError);
+      expect((error as NotAuthorizedError).userMessage).not.toContain('987654321');
+    });
   });
 
-  it('treats an update with no sender as not an admin', async () => {
-    const next = vi.fn(noop);
-    const { ctx } = fakeContext({ telegramId: undefined });
+  describe('requireSuperadmin', () => {
+    it('lets the superadmin through', async () => {
+      const next = vi.fn(noop);
+      const { ctx } = fakeContext({ telegramId: SUPERADMIN });
 
-    await expect(requireAdmin(admins)(ctx, next)).rejects.toThrow(NotAuthorizedError);
-    expect(next).not.toHaveBeenCalled();
+      await requireSuperadmin(adminService)(ctx, next);
+
+      expect(next).toHaveBeenCalledOnce();
+    });
+
+    it('rejects an appointed admin — deleting and appointing are not theirs', async () => {
+      const next = vi.fn(noop);
+      const { ctx } = fakeContext({ telegramId: APPOINTED });
+
+      await expect(requireSuperadmin(adminService)(ctx, next)).rejects.toThrow(NotSuperadminError);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('rejects a stranger and an update with no sender', async () => {
+      for (const telegramId of [STRANGER, undefined]) {
+        const { ctx } = fakeContext({ telegramId });
+
+        await expect(requireSuperadmin(adminService)(ctx, vi.fn(noop))).rejects.toThrow(
+          NotSuperadminError,
+        );
+      }
+    });
   });
 
-  it('rejects when the admin set is empty', async () => {
-    const { ctx } = fakeContext({ telegramId: 111 });
-
-    await expect(requireAdmin(new Set())(ctx, vi.fn(noop))).rejects.toThrow(NotAuthorizedError);
-  });
-
-  it('does not leak the telegram id into the user-facing message', async () => {
-    const { ctx } = fakeContext({ telegramId: 987_654_321 });
-
-    const error = await captureError(() => requireAdmin(admins)(ctx, vi.fn(noop)));
-
-    expect(error).toBeInstanceOf(NotAuthorizedError);
-    expect((error as NotAuthorizedError).userMessage).not.toContain('987654321');
-  });
-});
-
-describe('isAdmin', () => {
-  it('distinguishes admins from everyone else', () => {
-    expect(isAdmin(fakeContext({ telegramId: 222 }).ctx, admins)).toBe(true);
-    expect(isAdmin(fakeContext({ telegramId: 333 }).ctx, admins)).toBe(false);
-    expect(isAdmin(fakeContext({ telegramId: undefined }).ctx, admins)).toBe(false);
+  describe('isAdminUser', () => {
+    it('distinguishes admins from everyone else', async () => {
+      expect(await isAdminUser(fakeContext({ telegramId: APPOINTED }).ctx, adminService)).toBe(
+        true,
+      );
+      expect(await isAdminUser(fakeContext({ telegramId: SUPERADMIN }).ctx, adminService)).toBe(
+        true,
+      );
+      expect(await isAdminUser(fakeContext({ telegramId: STRANGER }).ctx, adminService)).toBe(
+        false,
+      );
+      expect(await isAdminUser(fakeContext({ telegramId: undefined }).ctx, adminService)).toBe(
+        false,
+      );
+    });
   });
 });
 
@@ -69,7 +143,7 @@ describe('errorMiddleware', () => {
 
   it('answers a domain error with its own message', async () => {
     const { ctx, replies } = fakeContext();
-    const failing = (): Promise<void> => Promise.reject(new MovieNotFoundError('123456'));
+    const failing = (): Promise<void> => Promise.reject(new MovieNotFoundError('42'));
 
     await errorMiddleware(ctx, failing);
 
@@ -99,7 +173,7 @@ describe('errorMiddleware', () => {
 
   it('does not rethrow when the reply itself fails', async () => {
     const { ctx } = fakeContext({ replyFails: true });
-    const failing = (): Promise<void> => Promise.reject(new MovieNotFoundError('123456'));
+    const failing = (): Promise<void> => Promise.reject(new MovieNotFoundError('42'));
 
     await expect(errorMiddleware(ctx, failing)).resolves.toBeUndefined();
   });

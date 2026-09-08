@@ -86,7 +86,8 @@ index.ts                (entry point — bot init, middleware wiring)
 
 ## 7. Security Rules
 
-- **Admin identification**: admin Telegram IDs live only in an env variable (`ADMIN_IDS`, comma-separated), loaded once at boot into a `Set<number>`. Never hardcode IDs inline in handler logic.
+- **Admin identification**: two levels. The single **superadmin** comes from `SUPERADMIN_ID` in the environment and is the root of trust — it is deliberately not a database row, because deleting that row, or losing the database, would leave nobody able to manage the bot. Ordinary **admins** are appointed by the superadmin through the bot and stored in the `admins` table, since a running process cannot rewrite its own environment. Never hardcode IDs inline in handler logic; go through `AdminService`.
+- **Role boundaries**: an admin uploads, lists and edits movies. Deleting a movie and appointing or removing admins belong to the superadmin alone — both are irreversible in a way an edit is not. Enforce this in `AdminService` as well as in middleware, so the rule holds however the service is reached.
 - **Brute-force protection**: movie codes are deliberately short — they start at one digit and grow a tier at a time — so the code is an easy-to-type identifier, not a secret. Rate-limit code lookups per user (e.g. max N attempts per minute); this slows enumeration but, at these lengths, cannot prevent it. Do not treat a code as an access control.
 - **Code generation**: use Node's `crypto.randomInt`, not `Math.random`, for generating codes.
 - **Input validation**: validate all user-facing input (code format, edit command arguments) with `zod` at the handler boundary, before it reaches a service.
@@ -107,6 +108,13 @@ index.ts                (entry point — bot init, middleware wiring)
 ```
 BOT_TOKEN=
 DATABASE_URL=
+SUPERADMIN_ID=
 ADMIN_IDS=
 NODE_ENV=development|production
 ```
+
+`SUPERADMIN_ID` is a single Telegram ID. When it is absent the first `ADMIN_IDS`
+entry inherits the seat and boot logs a warning — a temporary bridge so an
+existing deployment does not refuse to start the moment the variable is
+introduced. `ADMIN_IDS` is otherwise unused now that admins live in the
+database.
