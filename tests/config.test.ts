@@ -32,6 +32,30 @@ describe('superadmin resolution', () => {
     expect(config.superadminFromFallback).toBe(true);
   });
 
+  it('works with SUPERADMIN_ID alone, with no ADMIN_IDS at all', () => {
+    // The end state the documentation describes: admins live in the database,
+    // so a deployment that has set SUPERADMIN_ID drops ADMIN_IDS entirely.
+    // Requiring it here once put the bot into a restart loop.
+    const config = parseConfig(env({ SUPERADMIN_ID: '777', ADMIN_IDS: undefined }));
+
+    expect(config.superadminId).toBe(777);
+    expect(config.superadminFromFallback).toBe(false);
+  });
+
+  it('works with SUPERADMIN_ID and an empty ADMIN_IDS', () => {
+    expect(parseConfig(env({ SUPERADMIN_ID: '777', ADMIN_IDS: '' })).superadminId).toBe(777);
+  });
+
+  it('refuses to boot when neither is set, and names the variable to add', () => {
+    try {
+      parseConfig(env({ ADMIN_IDS: undefined }));
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      const issues = (error as { issues: { message: string }[] }).issues;
+      expect(issues.some((issue) => issue.message.includes('SUPERADMIN_ID'))).toBe(true);
+    }
+  });
+
   it('takes the first entry, not an arbitrary one', () => {
     expect(parseConfig(env({ ADMIN_IDS: '333,111,222' })).superadminId).toBe(333);
   });
