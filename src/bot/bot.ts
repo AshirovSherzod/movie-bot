@@ -34,7 +34,7 @@ export function createBot(deps: BotDependencies): Bot<BotContext> {
   bot.use(loggingMiddleware);
 
   bot.use(createAdminHandlers(deps.adminService, deps.movieService));
-  bot.use(createUserHandlers(deps.movieService));
+  bot.use(createUserHandlers(deps.movieService, deps.adminService));
 
   return bot;
 }
