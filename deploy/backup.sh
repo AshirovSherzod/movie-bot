@@ -1,16 +1,20 @@
 #!/bin/bash
 #
-# Daily database backup with weekly and monthly retention, and a weekly copy
-# delivered to the superadmin over Telegram.
+# Weekly database backup, delivered to the superadmin over Telegram.
 #
 # Install on the droplet as /etc/cron.daily/movie-bot-backup (see README).
 # Kept in the repository rather than only on the server, so rebuilding the
 # droplet does not lose it — which is how the first version was nearly lost.
 #
+# It is installed daily but only backs up once a week. Running daily is what
+# makes it recoverable: if the server is off on Monday, or Telegram is
+# unreachable, the next day picks the week up. A weekly cron entry would have
+# meant one bad Monday costs the whole week.
+#
 # Backups are written to the same droplet as the database, which protects
 # against a bad migration or a mistaken /delete but not against losing the
-# droplet. The weekly Telegram delivery is what covers that: Telegram keeps the
-# file, so it survives the server.
+# droplet. The Telegram delivery is what covers that: Telegram keeps the file,
+# so it survives the server.
 
 set -euo pipefail
 
@@ -20,7 +24,6 @@ CONTAINER=${CONTAINER:-movie-bot-postgres}
 DB_USER=${DB_USER:-movie_bot}
 DB_NAME=${DB_NAME:-movie_bot}
 
-DAILY_DAYS=14
 WEEKLY_DAYS=56   # 8 weeks
 MONTHLY_DAYS=366 # 12 months
 
@@ -33,45 +36,43 @@ MIN_BYTES=200
 # produce, but a silent failure at the limit would be the worst way to find out.
 MAX_TELEGRAM_BYTES=$((50 * 1024 * 1024))
 
-mkdir -p "$BACKUP_DIR/daily" "$BACKUP_DIR/weekly" "$BACKUP_DIR/monthly"
+mkdir -p "$BACKUP_DIR/weekly" "$BACKUP_DIR/monthly"
 
-today=$(date +%F)
-target="$BACKUP_DIR/daily/$today.sql.gz"
-
-# Written to a temporary file first: a failure part-way through must never
-# overwrite yesterday's good backup with a truncated one.
-tmp=$(mktemp "$BACKUP_DIR/.tmp.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-
-# `pipefail` is the point of using bash here. Without it the pipeline reports
-# gzip's exit status, so a failed pg_dump would look like a successful backup.
-docker exec "$CONTAINER" pg_dump -U "$DB_USER" "$DB_NAME" | gzip >"$tmp"
-
-size=$(wc -c <"$tmp")
-if [ "$size" -lt "$MIN_BYTES" ]; then
-  echo "movie-bot-backup: dump is only ${size} bytes — refusing to keep it" >&2
-  exit 1
-fi
-
-mv "$tmp" "$target"
-trap - EXIT
-
-# The first backup of each ISO week and each month is promoted and then kept for
-# longer. Testing for the file rather than for "is it Sunday" means a run missed
-# on the boundary day does not lose the whole week.
+# ISO weeks start on Monday, so the first run of each week is Monday's.
 week_id=$(date +%G-W%V)
 week="$BACKUP_DIR/weekly/${week_id}.sql.gz"
-[ -f "$week" ] || cp "$target" "$week"
 
-month="$BACKUP_DIR/monthly/$(date +%Y-%m).sql.gz"
-[ -f "$month" ] || cp "$target" "$month"
+if [ ! -f "$week" ]; then
+  # Written to a temporary file first: a failure part-way through must never
+  # overwrite last week's good backup with a truncated one.
+  tmp=$(mktemp "$BACKUP_DIR/.tmp.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
 
-find "$BACKUP_DIR/daily" -name '*.sql.gz' -mtime "+$DAILY_DAYS" -delete
-find "$BACKUP_DIR/weekly" -name '*.sql.gz' -mtime "+$WEEKLY_DAYS" -delete
-find "$BACKUP_DIR/monthly" -name '*.sql.gz' -mtime "+$MONTHLY_DAYS" -delete
-find "$BACKUP_DIR/weekly" -name '*.sent' -mtime "+$WEEKLY_DAYS" -delete
+  # `pipefail` is the point of using bash here. Without it the pipeline reports
+  # gzip's exit status, so a failed pg_dump would look like a successful backup.
+  docker exec "$CONTAINER" pg_dump -U "$DB_USER" "$DB_NAME" | gzip >"$tmp"
 
-# --- weekly delivery to the superadmin -------------------------------------
+  size=$(wc -c <"$tmp")
+  if [ "$size" -lt "$MIN_BYTES" ]; then
+    echo "movie-bot-backup: dump is only ${size} bytes — refusing to keep it" >&2
+    exit 1
+  fi
+
+  mv "$tmp" "$week"
+  trap - EXIT
+
+  # The first backup of each month is promoted and kept for a year. Testing for
+  # the file rather than for "is it the 1st" means a month whose first Monday
+  # falls later still gets one.
+  month="$BACKUP_DIR/monthly/$(date +%Y-%m).sql.gz"
+  [ -f "$month" ] || cp "$week" "$month"
+
+  find "$BACKUP_DIR/weekly" -name '*.sql.gz' -mtime "+$WEEKLY_DAYS" -delete
+  find "$BACKUP_DIR/weekly" -name '*.sent' -mtime "+$WEEKLY_DAYS" -delete
+  find "$BACKUP_DIR/monthly" -name '*.sql.gz' -mtime "+$MONTHLY_DAYS" -delete
+fi
+
+# --- delivery to the superadmin ---------------------------------------------
 #
 # Reads only the two keys it needs rather than sourcing the file, so nothing in
 # .env is ever executed as shell.
