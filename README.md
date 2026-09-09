@@ -104,6 +104,58 @@ cd /opt/movie-bot && docker compose pull && docker compose up -d
 
 Migratsiyalar konteyner ishga tushganda avtomatik qo'llanadi.
 
+### Backup
+
+`deploy/backup.sh` bazani **haftada bir marta** nusxalaydi (haftalik 8 hafta,
+oylik 12 oy saqlanadi).
+
+Skript `cron.daily` ga o'rnatiladi, lekin ish faqat haftada bir marta
+bajariladi — ISO hafta dushanbadan boshlanadi, ya'ni odatda dushanba kuni.
+Har kuni ishga tushishi tiklanish uchun: dushanba kuni server o'chiq bo'lsa
+yoki Telegram ishlamasa, seshanba kuni davom etadi. `cron.weekly` bo'lganida
+bitta yomon dushanba butun haftaga tushardi.
+
+O'rnatish (bir marta):
+
+```bash
+install -m 755 deploy/backup.sh /etc/cron.daily/movie-bot-backup
+/etc/cron.daily/movie-bot-backup && ls -R /opt/movie-bot/backups
+```
+
+Tiklash (bot to'xtatilgan holda, bo'sh sxemaga):
+
+```bash
+docker compose stop bot
+docker exec -i movie-bot-postgres psql -U movie_bot -d movie_bot   -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+gunzip -c /opt/movie-bot/backups/weekly/2026-W37.sql.gz   | docker exec -i movie-bot-postgres psql -U movie_bot -d movie_bot
+docker compose start bot
+```
+
+Nusxada `_prisma_migrations` ham bor, shuning uchun tiklashdan keyin Prisma
+migratsiyalarni qaytadan qo'llashga urinmaydi.
+
+#### Telegram orqali yuborish
+
+Har haftalik nusxa superadminga bot orqali yuboriladi. Aynan shu narsa
+droplet yo'qolganda ham ma'lumotni saqlaydi — fayl Telegram serverida qoladi.
+
+`BOT_TOKEN` va `SUPERADMIN_ID` `/opt/movie-bot/.env` dan o'qiladi. Ular
+bo'lmasa yuborish o'tkazib yuboriladi, backup esa baribir olinadi.
+
+Yuborish muvaffaqiyatli bo'lgandagina `.sent` belgisi qo'yiladi, ya'ni
+qulasa — ertangi ishga tushirish o'sha haftaning faylini qayta yuborishga
+urinadi. Takroriy yuborish bo'lmaydi.
+
+> **Eslatma:** nusxa butun bazani o'z ichiga oladi — barcha kinolar, kodlar
+> va admin ID lari. U Telegram'da muddatsiz saqlanadi. Telegram hisobingiz
+> xavf ostida qolsa, baza ham shunday.
+
+Qo'lda ham tortib olsa bo'ladi:
+
+```powershell
+scp -r root@SERVER_IP:/opt/movie-bot/backups .
+```
+
 ### Orqaga qaytarish
 
 Har bir build commit SHA bilan ham teglanadi:
