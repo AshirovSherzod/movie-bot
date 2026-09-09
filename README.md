@@ -104,6 +104,35 @@ cd /opt/movie-bot && docker compose pull && docker compose up -d
 
 Migratsiyalar konteyner ishga tushganda avtomatik qo'llanadi.
 
+### Backup
+
+`deploy/backup.sh` kuniga bir marta bazani nusxalaydi va uch qatlamda saqlaydi:
+kunlik 14 kun, haftalik 8 hafta, oylik 12 oy. Har hafta va har oyning
+**birinchi** nusxasi ko'chiriladi — shu kuni cron o'tkazib yuborsa ham qatlam
+bo'sh qolmaydi.
+
+O'rnatish (bir marta):
+
+```bash
+install -m 755 deploy/backup.sh /etc/cron.daily/movie-bot-backup
+/etc/cron.daily/movie-bot-backup && ls -R /opt/movie-bot/backups
+```
+
+Tiklash:
+
+```bash
+gunzip -c /opt/movie-bot/backups/daily/2026-09-09.sql.gz | docker exec -i movie-bot-postgres psql -U movie_bot -d movie_bot
+```
+
+> **Diqqat:** nusxalar bazaning o'zi bilan bir droplet'da turadi. Bu noto'g'ri
+> migratsiya yoki tasodifiy `/delete` dan himoya qiladi, lekin **droplet
+> yo'qolsa nusxalar ham ketadi**. Buning uchun ularni serverdan tashqariga
+> ko'chirish kerak:
+>
+> ```powershell
+> scp -r root@SERVER_IP:/opt/movie-bot/backups .
+> ```
+
 ### Orqaga qaytarish
 
 Har bir build commit SHA bilan ham teglanadi:
