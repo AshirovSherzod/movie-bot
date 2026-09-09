@@ -124,14 +124,27 @@ Tiklash:
 gunzip -c /opt/movie-bot/backups/daily/2026-09-09.sql.gz | docker exec -i movie-bot-postgres psql -U movie_bot -d movie_bot
 ```
 
-> **Diqqat:** nusxalar bazaning o'zi bilan bir droplet'da turadi. Bu noto'g'ri
-> migratsiya yoki tasodifiy `/delete` dan himoya qiladi, lekin **droplet
-> yo'qolsa nusxalar ham ketadi**. Buning uchun ularni serverdan tashqariga
-> ko'chirish kerak:
->
-> ```powershell
-> scp -r root@SERVER_IP:/opt/movie-bot/backups .
-> ```
+#### Haftalik nusxa Telegram orqali
+
+Har hafta birinchi nusxa superadminga bot orqali yuboriladi. Aynan shu narsa
+droplet yo'qolganda ham ma'lumotni saqlaydi — fayl Telegram serverida qoladi.
+
+`BOT_TOKEN` va `SUPERADMIN_ID` `/opt/movie-bot/.env` dan o'qiladi. Ular
+bo'lmasa yuborish o'tkazib yuboriladi, backup esa baribir olinadi.
+
+Yuborish muvaffaqiyatli bo'lgandagina `.sent` belgisi qo'yiladi, ya'ni
+qulasa — ertangi ishga tushirish o'sha haftaning faylini qayta yuborishga
+urinadi. Takroriy yuborish bo'lmaydi.
+
+> **Eslatma:** nusxa butun bazani o'z ichiga oladi — barcha kinolar, kodlar
+> va admin ID lari. U Telegram'da muddatsiz saqlanadi. Telegram hisobingiz
+> xavf ostida qolsa, baza ham shunday.
+
+Qo'lda ham tortib olsa bo'ladi:
+
+```powershell
+scp -r root@SERVER_IP:/opt/movie-bot/backups .
+```
 
 ### Orqaga qaytarish
 
