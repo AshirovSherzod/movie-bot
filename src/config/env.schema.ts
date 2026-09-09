@@ -22,38 +22,37 @@ const databaseUrl = z
   );
 
 /**
- * Admin Telegram IDs arrive as a comma-separated string and are turned into a
- * `Set<number>` once, here at the boundary (CLAUDE.md §7) — no parsing in handlers.
+ * Legacy admin Telegram IDs, comma-separated.
+ *
+ * Optional, and only read as a fallback for SUPERADMIN_ID. Admins now live in
+ * the database, so a deployment that has set SUPERADMIN_ID should be able to
+ * drop this variable entirely — which is exactly what requiring it here would
+ * have prevented.
  */
-const adminIds = z.string().transform((value, ctx): Set<number> => {
-  const entries = value
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+const adminIds = z
+  .string()
+  .optional()
+  .transform((value, ctx): Set<number> => {
+    const entries = (value ?? '')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
 
-  if (entries.length === 0) {
-    ctx.addIssue({
-      code: 'custom',
-      message: 'ADMIN_IDS must contain at least one Telegram user ID.',
-    });
-    return z.NEVER;
-  }
-
-  const ids = new Set<number>();
-  for (const entry of entries) {
-    const id = Number(entry);
-    if (!Number.isInteger(id) || id <= 0) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `ADMIN_IDS contains "${entry}", which is not a positive integer Telegram ID.`,
-      });
-      return z.NEVER;
+    const ids = new Set<number>();
+    for (const entry of entries) {
+      const id = Number(entry);
+      if (!Number.isInteger(id) || id <= 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `ADMIN_IDS contains "${entry}", which is not a positive integer Telegram ID.`,
+        });
+        return z.NEVER;
+      }
+      ids.add(id);
     }
-    ids.add(id);
-  }
 
-  return ids;
-});
+    return ids;
+  });
 
 /**
  * `test` is not in CLAUDE.md §9, but vitest sets NODE_ENV=test automatically;

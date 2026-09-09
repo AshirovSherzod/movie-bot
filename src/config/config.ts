@@ -44,7 +44,7 @@ export function parseConfig(source: Record<string, string | undefined>): Config 
       {
         code: 'custom',
         path: ['SUPERADMIN_ID'],
-        message: 'SUPERADMIN_ID is required when ADMIN_IDS is empty.',
+        message: 'SUPERADMIN_ID is required. Set it to the Telegram ID that manages the bot.',
       },
     ]);
   }
