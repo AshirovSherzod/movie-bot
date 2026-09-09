@@ -129,3 +129,59 @@ export class InvalidCommandError extends AppError {
     this.userMessage = [`❌ ${problem}`, '', usage].join('\n');
   }
 }
+
+/** Someone who is not the superadmin tried to manage admins. */
+export class NotSuperadminError extends AppError {
+  readonly userMessage = 'Bu amal faqat bosh administrator uchun.';
+
+  constructor(readonly telegramId: number) {
+    super(`Telegram user ${String(telegramId)} is not the superadmin`);
+  }
+}
+
+/** The person is already appointed. */
+export class AdminAlreadyExistsError extends AppError {
+  readonly userMessage = 'Bu foydalanuvchi allaqachon admin.';
+
+  constructor(readonly telegramId: number) {
+    super(`Telegram user ${String(telegramId)} is already an admin`);
+  }
+}
+
+/** No admin carries this id. */
+export class AdminNotFoundError extends AppError {
+  readonly userMessage = 'Bunday admin topilmadi.';
+
+  constructor(readonly telegramId: number) {
+    super(`No admin found for telegram user ${String(telegramId)}`);
+  }
+}
+
+/**
+ * An attempt to appoint or remove the superadmin.
+ *
+ * The superadmin comes from configuration and outranks every appointed admin,
+ * so adding it would be meaningless and removing it is not something the bot
+ * is allowed to do at all.
+ */
+export class CannotModifySuperadminError extends AppError {
+  readonly userMessage = 'Bosh administratorni o‘zgartirib bo‘lmaydi.';
+
+  constructor() {
+    super('The superadmin cannot be added or removed through the bot');
+  }
+}
+
+/** A forwarded message carried no sender, so there is no id to appoint. */
+export class UnknownForwardOriginError extends AppError {
+  readonly userMessage = [
+    '❌ Bu xabardan foydalanuvchini aniqlab bo‘lmadi.',
+    '',
+    'Ehtimol u maxfiylik sozlamalarida forward qiluvchini yashirgan.',
+    'Uning Telegram ID raqamini yuboring — uni @userinfobot dan olsa bo‘ladi.',
+  ].join('\n');
+
+  constructor() {
+    super('Forwarded message hides its original sender');
+  }
+}

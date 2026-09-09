@@ -1,4 +1,5 @@
 import { Bot } from 'grammy';
+import type { AdminService } from '../services/admin.service.js';
 import type { MovieService } from '../services/movie.service.js';
 import type { BotContext } from '../types/context.types.js';
 import { createAdminHandlers } from './handlers/admin/index.js';
@@ -8,7 +9,7 @@ import { loggingMiddleware } from './middlewares/logging.middleware.js';
 
 export interface BotDependencies {
   readonly token: string;
-  readonly adminIds: ReadonlySet<number>;
+  readonly adminService: AdminService;
   readonly movieService: MovieService;
 }
 
@@ -32,7 +33,7 @@ export function createBot(deps: BotDependencies): Bot<BotContext> {
   bot.use(errorMiddleware);
   bot.use(loggingMiddleware);
 
-  bot.use(createAdminHandlers(deps.adminIds, deps.movieService));
+  bot.use(createAdminHandlers(deps.adminService, deps.movieService));
   bot.use(createUserHandlers(deps.movieService));
 
   return bot;

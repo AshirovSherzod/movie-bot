@@ -61,10 +61,34 @@ const adminIds = z.string().transform((value, ctx): Set<number> => {
  */
 const nodeEnv = z.enum(['development', 'production', 'test']).default('development');
 
+/**
+ * The single superadmin (CLAUDE.md §7).
+ *
+ * Optional in the schema only so an existing deployment does not refuse to boot
+ * the moment this variable is introduced; `config` falls back to the first
+ * ADMIN_IDS entry and logs that it did. Once the variable is set everywhere,
+ * the fallback can go.
+ */
+const superadminId = z
+  .string()
+  .transform((value, ctx): number => {
+    const id = Number(value.trim());
+    if (!Number.isInteger(id) || id <= 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'SUPERADMIN_ID must be a single positive integer Telegram ID.',
+      });
+      return z.NEVER;
+    }
+    return id;
+  })
+  .optional();
+
 export const envSchema = z.object({
   BOT_TOKEN: botToken,
   DATABASE_URL: databaseUrl,
   ADMIN_IDS: adminIds,
+  SUPERADMIN_ID: superadminId,
   NODE_ENV: nodeEnv,
 });
 
