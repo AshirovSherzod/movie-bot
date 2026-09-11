@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDeleteMovieHandler } from '../src/bot/handlers/admin/delete-movie.handler.js';
-import { createListMoviesHandler } from '../src/bot/handlers/admin/list-movies.handler.js';
+import { createListCommandHandler } from '../src/bot/handlers/admin/list-movies.handler.js';
 import { createReadMovieHandler } from '../src/bot/handlers/admin/read-movie.handler.js';
 import { createUpdateMovieHandler } from '../src/bot/handlers/admin/update-movie.handler.js';
 import { MovieService } from '../src/services/movie.service.js';
@@ -9,7 +9,7 @@ import { InvalidCommandError, MovieNotFoundError } from '../src/utils/errors.uti
 import { captureError } from './helpers/capture-error.js';
 import { InMemoryMovieRepository } from './helpers/in-memory-movie.repository.js';
 
-type CommandCtx = Parameters<ReturnType<typeof createListMoviesHandler>>[0];
+type CommandCtx = Parameters<ReturnType<typeof createListCommandHandler>>[0];
 
 /** Command context stub: only `match` and `reply` are used by these handlers. */
 function commandContext(match: string): { ctx: CommandCtx; replies: string[] } {
@@ -48,7 +48,7 @@ describe('admin CRUD handlers', () => {
     it('lists movies with no argument', async () => {
       const { ctx, replies } = commandContext('');
 
-      await createListMoviesHandler(service)(ctx);
+      await createListCommandHandler(service)(ctx);
 
       expect(replies[0]).toContain('Interstellar');
       expect(replies[0]).toContain(code);
@@ -57,7 +57,7 @@ describe('admin CRUD handlers', () => {
     it('accepts a page number', async () => {
       const { ctx, replies } = commandContext('1');
 
-      await createListMoviesHandler(service)(ctx);
+      await createListCommandHandler(service)(ctx);
 
       expect(replies[0]).toContain('1/1');
     });
@@ -65,7 +65,7 @@ describe('admin CRUD handlers', () => {
     it('returns an empty page past the end rather than failing', async () => {
       const { ctx, replies } = commandContext('99');
 
-      await createListMoviesHandler(service)(ctx);
+      await createListCommandHandler(service)(ctx);
 
       expect(replies[0]).toContain('yo‘q');
     });
@@ -73,7 +73,7 @@ describe('admin CRUD handlers', () => {
     it.each(['0', '-1', 'abc', '1.5'])('rejects page %s', async (page) => {
       const { ctx } = commandContext(page);
 
-      const error = await captureError(() => createListMoviesHandler(service)(ctx));
+      const error = await captureError(() => createListCommandHandler(service)(ctx));
 
       expect(error).toBeInstanceOf(InvalidCommandError);
     });
@@ -81,7 +81,7 @@ describe('admin CRUD handlers', () => {
     it('shows the usage line when rejecting', async () => {
       const { ctx } = commandContext('abc');
 
-      const error = await captureError(() => createListMoviesHandler(service)(ctx));
+      const error = await captureError(() => createListCommandHandler(service)(ctx));
 
       expect((error as InvalidCommandError).userMessage).toContain('/list');
     });
