@@ -6,7 +6,7 @@ import { CAPTION_FORMAT_HELP } from '../../../utils/errors.util.js';
 import { isAdminUser, requireAdmin, requireSuperadmin } from '../../middlewares/auth.middleware.js';
 import { createCreateMovieHandler } from './create-movie.handler.js';
 import { createDeleteMovieHandler } from './delete-movie.handler.js';
-import { createListMoviesHandler } from './list-movies.handler.js';
+import { createListMoviesHandlers } from './list-movies.handler.js';
 import { createManageAdminsHandlers } from './manage-admins.handler.js';
 import { createReadMovieHandler } from './read-movie.handler.js';
 import { createUpdateMovieHandler } from './update-movie.handler.js';
@@ -64,7 +64,9 @@ export function createAdminHandlers(
     await ctx.reply(CAPTION_FORMAT_HELP);
   });
 
-  composer.command('list', admin, createListMoviesHandler(movieService));
+  // Owns both /list and its paging buttons, so the command and the callback
+  // stay guarded and rendered the same way.
+  composer.use(createListMoviesHandlers(movieService, adminService));
   composer.command('get', admin, createReadMovieHandler(movieService));
   composer.command('edit', admin, createUpdateMovieHandler(movieService));
   composer.command('delete', superadmin, createDeleteMovieHandler(movieService));
