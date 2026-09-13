@@ -106,6 +106,6 @@ await bot.start({
   // Buttons arrive as callback queries, so admin management needs them too.
   allowed_updates: ['message', 'callback_query'],
   onStart: (botInfo) => {
-    logger.info({ username: botInfo.username, env: config.nodeEnv }, 'bot started');
+    logger.info({ username: botInfo.username }, 'bot started');
   },
 });
